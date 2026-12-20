@@ -1,0 +1,88 @@
+==============================================================================
+GLOF HAZARD CLASSIFICATION - leakage-aware evaluation
+==============================================================================
+Loaded 2652 rows; after removing duplicates: 2652 lakes; GLOF lakes: 241 (9.1%)
+reverse_geocoder: 193 Pakistani lakes
+
+------------------------------------------------------------------------------
+STEP A: LEAKAGE AUDIT (XGBoost)
+------------------------------------------------------------------------------
+Share of lakes with an 'imputed' value, by class (a good feature should NOT differ like this):
+GLOF                                stable  GLOF
+is_imputed_Lake_area_calculated_ha    0.00  0.25
+is_imputed_5y_expansion_rate          0.00  0.47
+is_imputed_10y_expansion_rate         0.00  0.60
+is_imputed_glacier_area_ha            0.24  0.01
+is_imputed_slope_glac_to_lake         0.24  0.01
+is_imputed_nearest_glacier_dist_m     0.24  0.01
+is_imputed_glacier_elev_m             0.24  0.01
+
+Lake type vs label (stable / GLOF) - 'other' lakes are almost all stable, 'ice' lakes almost all GLOF:
+GLOF                  stable  GLOF
+Lake_type_simplified              
+ice                       13   116
+moraine                  655    85
+other                   1743    40
+
+                                            setting  lakes  GLOF  random_split_accuracy  random_split_F1  spatial_F1  spatial_ROC  spatial_PR  pakistan_ROC  pakistan_PR
+                         1. As originally submitted   2652   241                  0.977            0.862       0.868        0.980       0.916         0.998        0.996
+                           2. Imputed flags removed   2652   241                  0.956            0.756       0.733        0.953       0.829         0.969        0.948
+           3. Only complete rows, no imputed values   1897    73                  0.952            0.378       0.488        0.911       0.561         0.998        0.986
+4. Complete rows + lake type removed (conservative)   1897    73                  0.949            0.500       0.365        0.863       0.411         0.928        0.846
+Reading: the score falls as artefacts are removed; the honest number is the lower one.
+
+==============================================================================
+SETTING 2 (imputed flags removed, all rows) - upper bound
+2652 lakes, 241 GLOF; Pakistan: 193 lakes, 61 GLOF
+==============================================================================
+
+Model comparison, spatial 5-fold CV (random-guess PR-AUC = 0.091):
+              model  accuracy  recall  precision    F1  ROC_AUC  PR_AUC PR_AUC_95CI ROC_AUC_95CI
+Logistic regression     0.898   0.805      0.464 0.589    0.934   0.745 0.689-0.795  0.917-0.949
+      Random forest     0.946   0.726      0.694 0.710    0.950   0.775 0.723-0.820  0.936-0.964
+            XGBoost     0.951   0.739      0.727 0.733    0.953   0.829 0.790-0.867  0.938-0.967
+           LightGBM     0.952   0.730      0.736 0.733    0.956   0.826 0.787-0.861  0.942-0.968
+Best model by PR-AUC: XGBoost
+
+Pakistan hold-out (trained without any Pakistani lake); random-guess PR-AUC = 0.316:
+              model  accuracy  recall  precision    F1  ROC_AUC  PR_AUC
+Logistic regression     0.896   0.852      0.825 0.839    0.922   0.805
+      Random forest     0.902   0.770      0.904 0.832    0.971   0.933
+            XGBoost     0.896   0.721      0.936 0.815    0.969   0.948
+           LightGBM     0.907   0.738      0.957 0.833    0.977   0.955
+
+Mean |SHAP| (top 6):
+Lake_type_simplified_other      2.760
+Lake_type_simplified_moraine    0.953
+nearest_glacier_dist_m          0.699
+10y_expansion_rate              0.547
+Lake_area_calculated_ha         0.527
+glacier_area_ha                 0.482
+
+==============================================================================
+SETTING 4 (complete rows, lake type removed) - CONSERVATIVE, recommended headline
+1897 lakes, 73 GLOF; Pakistan: 139 lakes, 14 GLOF
+==============================================================================
+
+Model comparison, spatial 5-fold CV (random-guess PR-AUC = 0.038):
+              model  accuracy  recall  precision    F1  ROC_AUC  PR_AUC PR_AUC_95CI ROC_AUC_95CI
+Logistic regression     0.758   0.685      0.103 0.179    0.787   0.230 0.160-0.344  0.729-0.840
+      Random forest     0.892   0.411      0.156 0.226    0.841   0.251 0.168-0.372  0.800-0.883
+            XGBoost     0.934   0.493      0.290 0.365    0.863   0.411 0.293-0.527  0.819-0.910
+           LightGBM     0.952   0.479      0.393 0.432    0.871   0.433 0.319-0.548  0.829-0.913
+Best model by PR-AUC: LightGBM
+
+Pakistan hold-out (trained without any Pakistani lake); random-guess PR-AUC = 0.101:
+              model  accuracy  recall  precision    F1  ROC_AUC  PR_AUC
+Logistic regression     0.698   1.000      0.250 0.400    0.926   0.454
+      Random forest     0.914   0.786      0.550 0.647    0.914   0.739
+            XGBoost     0.957   0.786      0.786 0.786    0.928   0.846
+           LightGBM     0.971   0.857      0.857 0.857    0.921   0.876
+
+Mean |SHAP| (top 6):
+glacier_area_ha            0.987
+10y_expansion_rate         0.885
+nearest_glacier_dist_m     0.779
+Lake_area_calculated_ha    0.635
+glacier_touch_count        0.524
+Elevation_m                0.346
