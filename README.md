@@ -31,7 +31,7 @@ Machine-learning models for **Glacial Lake Outburst Flood (GLOF)** susceptibilit
 To reproduce both pipelines from raw files, download the datasets from their official repositories and place them into a `data/` directory next to the scripts:
 * **Compiled Lake Table (`hazard_df_lg_2023.csv`):** https://github.com/SoulNims/GLOF_Risk_ML_Pipeline
 * **Third Pole Glacial Lake Inventory (1990–2022):** https://zenodo.org/records/8369314 (`Third_Pole_Glacial Lake_2022.dbf` and `Third_Pole_Glacial Lake_Hazard.dbf` inside `data/Third Pole/`)
-* **HMAGLOFDB Outburst Catalogue:** https://zenodo.org/records/7271187 and https://github.com/fidelsteiner/HMAGLOFDB(`HMAGLOFDB.csv` inside `data/`)
+* **HMAGLOFDB Outburst Catalogue:** https://zenodo.org/records/7271187 and https://github.com/fidelsteiner/HMAGLOFDB (`HMAGLOFDB.csv` inside `data/`)
 
 ## Running the Code
 ```bash
