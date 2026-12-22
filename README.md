@@ -1,6 +1,6 @@
 # Do Machine-Learning GLOF Susceptibility Scores Replicate? A Leakage Audit and Independent Rebuild for High Mountain Asia
 
-**Authors:** Hunain Malik, Muhammad Junaid Khan, Aftab Hussain  
+**Authors:** Hunain Malik, Muhammad Junaid Khan,  Amber Razzaq
 **Affiliation:** Department of Artificial Intelligence, Beaconhouse National University (BNU), Lahore, Pakistan  
 **Course:** Programming for AI (3rd Semester) | **Instructor:** Amber Razzaq  
 
