@@ -7,7 +7,7 @@ Data (all raw files supplied by the group):
 
 Steps: build lake table -> label lakes by matching events within a distance
 tolerance -> spatially blocked validation -> models + published hazard-index
-benchmark -> robustness checks -> SHAP.
+benchmark -> calibration -> robustness checks -> SHAP.
 Setup (once):  pip install pandas numpy scikit-learn imbalanced-learn xgboost lightgbm shap matplotlib pyogrio reverse_geocoder
 Folder layout next to this script:
     data/Third Pole/   <- the unzipped "Third Pole" folder from Glacial_lake_inventory.zip
@@ -23,7 +23,7 @@ from sklearn.preprocessing import RobustScaler
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import (roc_auc_score, average_precision_score, precision_score,
+from sklearn.metrics import (roc_auc_score, average_precision_score, brier_score_loss, precision_score,
                              recall_score, f1_score, confusion_matrix)
 from sklearn.neighbors import BallTree
 from imblearn.pipeline import Pipeline
@@ -171,6 +171,56 @@ for nm, score in [("Authors' hazard index", d.Hazard.values), ("Lake area only",
                       pk_roc=roc_auc_score(y[pk], score[pk]), pk_pr=average_precision_score(y[pk], score[pk])))
 bench = pd.DataFrame(bench); bench.to_csv(os.path.join(OUT, "benchmark_scores.csv"), index=False)
 say(bench.round(3).to_string())
+
+# --- (2b) paired bootstrap: each model minus the authors' hazard index (same lakes, same resamples)
+pair = []
+rs = np.random.RandomState(7); NB = 1000
+idxs = [rs.randint(0, len(y), len(y)) for _ in range(NB)]
+hz = d.Hazard.values
+for name in MODELS:
+    p = store[("core", name)]; dr, dp = [], []
+    for i in idxs:
+        if y[i].sum() == 0: continue
+        dr.append(roc_auc_score(y[i], p[i]) - roc_auc_score(y[i], hz[i]))
+        dp.append(average_precision_score(y[i], p[i]) - average_precision_score(y[i], hz[i]))
+    pair.append(dict(model=name, d_roc=np.mean(dr), d_roc_lo=np.percentile(dr, 2.5), d_roc_hi=np.percentile(dr, 97.5),
+                     d_pr=np.mean(dp), d_pr_lo=np.percentile(dp, 2.5), d_pr_hi=np.percentile(dp, 97.5)))
+pair = pd.DataFrame(pair); pair.to_csv(os.path.join(OUT, "paired_vs_hazard.csv"), index=False)
+say("model minus hazard index (paired bootstrap, 95% CI):"); say(pair.round(3).to_string())
+
+# --- (2c) calibration: are the model scores usable as probabilities? (out-of-fold, unseen map areas)
+# SMOTE trains on artificially balanced data, so raw scores tend to overstate risk. We check this directly.
+from sklearn.calibration import calibration_curve
+base_brier = y.mean() * (1 - y.mean())          # Brier score of always predicting the prevalence
+cal = []
+for name in MODELS:
+    p = store[("core", name)]
+    pc_ = np.clip(p, 1e-6, 1 - 1e-6); lg = np.log(pc_ / (1 - pc_)).reshape(-1, 1)
+    lr = LogisticRegression(C=1e6, max_iter=1000).fit(lg, y)      # calibration intercept and slope
+    br = brier_score_loss(y, p)
+    bb = [brier_score_loss(y[i], p[i]) for i in idxs if y[i].sum() > 0]
+    cal.append(dict(model=name, brier=br, brier_lo=np.percentile(bb, 2.5), brier_hi=np.percentile(bb, 97.5),
+                    brier_baseline=base_brier, brier_skill=1 - br / base_brier,
+                    mean_predicted=p.mean(), observed_rate=y.mean(),
+                    cal_intercept=lr.intercept_[0], cal_slope=lr.coef_[0, 0]))
+cal = pd.DataFrame(cal); cal.to_csv(os.path.join(OUT, "calibration.csv"), index=False)
+say("calibration (out-of-fold). Brier skill <0 means worse than always predicting the prevalence;")
+say("mean_predicted far above observed_rate means scores overstate risk; slope <1 means over-confident:")
+say(cal.round(4).to_string())
+fig, ax = plt.subplots(1, 2, figsize=(11, 4.4))
+ccol = {"Logistic regression": "#666", "Random forest": "#2a7de1", "XGBoost": "#f37431", "LightGBM": "#05b58e"}
+for name in MODELS:
+    p = store[("core", name)]
+    fo, mp = calibration_curve(y, p, n_bins=8, strategy="quantile")
+    ax[0].plot(mp, fo, "o-", color=ccol[name], label=name)
+    ax[1].hist(p, bins=30, histtype="step", color=ccol[name], label=name)
+mx = max(ax[0].get_xlim()[1], ax[0].get_ylim()[1])
+ax[0].plot([0, mx], [0, mx], ":", color="gray", label="Perfect calibration")
+ax[0].set(xlabel="Mean predicted probability", ylabel="Observed outburst rate", title="Reliability (8 quantile bins)")
+ax[1].set(xlabel="Predicted probability", ylabel="Number of lakes", title="Score distribution", yscale="log")
+ax[0].legend(fontsize=8); ax[1].legend(fontsize=8)
+for a_ in ax: a_.spines[["top", "right"]].set_visible(False)
+plt.tight_layout(); plt.savefig(os.path.join(OUT, "fig_calibration.png"), dpi=200); plt.close()
 
 # --- (3) Pakistan hold-out (train outside PK, test on PK)
 prow = []
